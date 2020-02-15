@@ -26,6 +26,75 @@ static int set_pmu_attr(struct kvm *kvm, int vcpu_idx,
 	return ret;
 }
 
+#ifndef KVM_ARM_VCPU_PMU_V3_FILTER
+/*
+ * PMU filter structure. Describe a range of events with a particular
+ * action. To be used with KVM_ARM_VCPU_PMU_V3_FILTER.
+ */
+struct kvm_pmu_event_filter {
+	__u16	base_event;
+	__u16	nevents;
+
+#define KVM_PMU_EVENT_ALLOW	0
+#define KVM_PMU_EVENT_DENY	1
+
+	__u8	action;
+	__u8	pad[3];
+};
+
+#define KVM_ARM_VCPU_PMU_V3_FILTER	2
+#endif
+
+static void set_pmu_filter(struct kvm *kvm, int vcpu_idx)
+{
+	char *tmp, *ptr;
+
+	if (!kvm->cfg.arch.pmu_filter)
+		return;
+
+	if (vcpu_idx != 0)
+		return;
+
+	tmp = ptr = strdup(kvm->cfg.arch.pmu_filter);
+
+	while (1) {
+		struct kvm_pmu_event_filter filter;
+		struct kvm_device_attr pmu_attr;
+		unsigned short start = 0, end = 0;
+		char *str, act;
+		int ret;
+
+		str = strtok(tmp, ",");
+		tmp = NULL;
+
+		if (!str)
+			break;
+
+		sscanf(str, "%c:%hx-%hx", &act, &start, &end);
+		if ((act != 'A' && act != 'D') || (!start && !end)) {
+			pr_info("skipping invalid filter %s\n", str);
+			continue;
+		}
+
+		filter = (struct kvm_pmu_event_filter) {
+			.base_event	= start,
+			.nevents	= end - start + 1,
+			.action		= act == 'D',
+		};
+		pmu_attr = (struct kvm_device_attr) {
+			.group		= KVM_ARM_VCPU_PMU_V3_CTRL,
+			.addr		= (u64)(unsigned long)&filter,
+			.attr		= KVM_ARM_VCPU_PMU_V3_FILTER,
+		};
+
+		ret = set_pmu_attr(kvm, vcpu_idx, &pmu_attr);
+		if (ret)
+			pr_info("failed to add filter %s\n", str);
+	}
+
+	free(ptr);
+}
+
 void pmu__generate_fdt_nodes(void *fdt, struct kvm *kvm)
 {
 	const char compatible[] = "arm,armv8-pmuv3";
@@ -60,6 +129,8 @@ void pmu__generate_fdt_nodes(void *fdt, struct kvm *kvm)
 		ret = set_pmu_attr(kvm, i, &pmu_attr);
 		if (ret)
 			return;
+
+		set_pmu_filter(kvm, i);
 
 		pmu_attr = (struct kvm_device_attr){
 			.group	= KVM_ARM_VCPU_PMU_V3_CTRL,

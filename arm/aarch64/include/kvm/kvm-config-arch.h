@@ -8,7 +8,9 @@
 			"Create PMUv3 device"),				\
 	OPT_U64('\0', "kaslr-seed", &(cfg)->kaslr_seed,			\
 			"Specify random seed for Kernel Address Space "	\
-			"Layout Randomization (KASLR)"),
+			"Layout Randomization (KASLR)"),		\
+	OPT_STRING('\0', "pmu-filter", &(cfg)->pmu_filter,		\
+		   "PMU filter desc", "PMU filter ({A,D}:start-end[,...])"),
 
 #include "arm-common/kvm-config-arch.h"
 
