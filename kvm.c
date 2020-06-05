@@ -95,7 +95,7 @@ const char *kvm__get_dir(void)
 	return kvm_dir;
 }
 
-bool kvm__supports_vm_extension(struct kvm *kvm, unsigned int extension)
+int kvm__supports_vm_extension(struct kvm *kvm, unsigned int extension)
 {
 	static int supports_vm_ext_check = 0;
 	int ret;
@@ -106,21 +106,17 @@ bool kvm__supports_vm_extension(struct kvm *kvm, unsigned int extension)
 			    KVM_CAP_CHECK_EXTENSION_VM);
 		if (ret <= 0) {
 			supports_vm_ext_check = -1;
-			return false;
+			return -EINVAL;
 		}
 		supports_vm_ext_check = 1;
 		/* fall through */
 	case 1:
 		break;
 	case -1:
-		return false;
+		return -EINVAL;
 	}
 
-	ret = ioctl(kvm->vm_fd, KVM_CHECK_EXTENSION, extension);
-	if (ret < 0)
-		return false;
-
-	return ret;
+	return ioctl(kvm->vm_fd, KVM_CHECK_EXTENSION, extension);
 }
 
 bool kvm__supports_extension(struct kvm *kvm, unsigned int extension)
@@ -406,7 +402,7 @@ int kvm__recommended_cpus(struct kvm *kvm)
 {
 	int ret;
 
-	ret = ioctl(kvm->vm_fd, KVM_CHECK_EXTENSION, KVM_CAP_NR_VCPUS);
+	ret = kvm__supports_vm_extension(kvm, KVM_CAP_NR_VCPUS);
 	if (ret <= 0)
 		/*
 		 * api.txt states that if KVM_CAP_NR_VCPUS does not exist,
@@ -421,7 +417,7 @@ int kvm__max_cpus(struct kvm *kvm)
 {
 	int ret;
 
-	ret = ioctl(kvm->vm_fd, KVM_CHECK_EXTENSION, KVM_CAP_MAX_VCPUS);
+	ret = kvm__supports_vm_extension(kvm, KVM_CAP_MAX_VCPUS);
 	if (ret <= 0)
 		ret = kvm__recommended_cpus(kvm);
 

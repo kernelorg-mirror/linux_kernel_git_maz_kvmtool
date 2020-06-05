@@ -336,7 +336,7 @@ static int gic__init_gic(struct kvm *kvm)
 	}
 
 	kvm->msix_needs_devid = kvm__supports_vm_extension(kvm,
-							   KVM_CAP_MSI_DEVID);
+							   KVM_CAP_MSI_DEVID) >= 0;
 
 	vgic_is_init = true;
 
