@@ -32,14 +32,6 @@ void pmu__generate_fdt_nodes(void *fdt, struct kvm *kvm)
 	int irq = KVM_ARM_PMUv3_PPI;
 	int i, ret;
 
-	u32 cpu_mask = (((1 << kvm->nrcpus) - 1) << GIC_FDT_IRQ_PPI_CPU_SHIFT) \
-		       & GIC_FDT_IRQ_PPI_CPU_MASK;
-	u32 irq_prop[] = {
-		cpu_to_fdt32(GIC_FDT_IRQ_TYPE_PPI),
-		cpu_to_fdt32(irq - 16),
-		cpu_to_fdt32(cpu_mask | IRQ_TYPE_LEVEL_HIGH),
-	};
-
 	if (!kvm->cfg.arch.has_pmuv3)
 		return;
 
@@ -73,7 +65,26 @@ void pmu__generate_fdt_nodes(void *fdt, struct kvm *kvm)
 
 	_FDT(fdt_begin_node(fdt, "pmu"));
 	_FDT(fdt_property(fdt, "compatible", compatible, sizeof(compatible)));
-	_FDT(fdt_property(fdt, "interrupts", irq_prop, sizeof(irq_prop)));
+
+	if (gic_type == IRQCHIP_RVIC) {
+		u32 irq_prop[] = {
+			cpu_to_fdt32(irq),
+			cpu_to_fdt32(IRQ_TYPE_LEVEL_HIGH),
+		};
+
+		_FDT(fdt_property(fdt, "interrupts", irq_prop, sizeof(irq_prop)));
+	} else {
+		u32 cpu_mask = (((1 << kvm->nrcpus) - 1) << GIC_FDT_IRQ_PPI_CPU_SHIFT) \
+				& GIC_FDT_IRQ_PPI_CPU_MASK;
+		u32 irq_prop[] = {
+			cpu_to_fdt32(GIC_FDT_IRQ_TYPE_PPI),
+			cpu_to_fdt32(irq - 16),
+			cpu_to_fdt32(cpu_mask | IRQ_TYPE_LEVEL_HIGH),
+		};
+
+		_FDT(fdt_property(fdt, "interrupts", irq_prop, sizeof(irq_prop)));
+	}
+
 	_FDT(fdt_end_node(fdt));
 }
 #else

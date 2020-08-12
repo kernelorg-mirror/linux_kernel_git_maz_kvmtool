@@ -30,9 +30,26 @@ void timer__generate_fdt_nodes(void *fdt, struct kvm *kvm, int *irqs)
 		cpu_to_fdt32(cpu_mask | IRQ_TYPE_LEVEL_LOW),
 	};
 
+	u32 irq_prop_rvic[] = {
+		cpu_to_fdt32(irqs[0] + 16),
+		cpu_to_fdt32(IRQ_TYPE_LEVEL_HIGH),
+
+		cpu_to_fdt32(irqs[1] + 16),
+		cpu_to_fdt32(IRQ_TYPE_LEVEL_HIGH),
+
+		cpu_to_fdt32(irqs[2] + 16),
+		cpu_to_fdt32(IRQ_TYPE_LEVEL_HIGH),
+
+		cpu_to_fdt32(irqs[3] + 16),
+		cpu_to_fdt32(IRQ_TYPE_LEVEL_HIGH),
+	};
+
 	_FDT(fdt_begin_node(fdt, "timer"));
 	_FDT(fdt_property(fdt, "compatible", compatible, sizeof(compatible)));
-	_FDT(fdt_property(fdt, "interrupts", irq_prop, sizeof(irq_prop)));
+	if (gic_type == IRQCHIP_RVIC)
+		_FDT(fdt_property(fdt, "interrupts", irq_prop_rvic, sizeof(irq_prop_rvic)));
+	else
+		_FDT(fdt_property(fdt, "interrupts", irq_prop, sizeof(irq_prop)));
 	_FDT(fdt_property(fdt, "always-on", NULL, 0));
 	if (kvm->cfg.arch.force_cntfrq > 0)
 		_FDT(fdt_property_cell(fdt, "clock-frequency", kvm->cfg.arch.force_cntfrq));

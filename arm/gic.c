@@ -12,6 +12,8 @@
 
 #define IRQCHIP_GIC 0
 
+enum irqchip_type gic_type = IRQCHIP_AUTO;
+
 static int gic_fd = -1;
 static u64 gic_redists_base;
 static u64 gic_redists_size;
@@ -40,6 +42,8 @@ int irqchip_parser(const struct option *opt, const char *arg, int unset)
 		*type = IRQCHIP_GICV3;
 	} else if (!strcmp(arg, "gicv3-its")) {
 		*type = IRQCHIP_GICV3_ITS;
+	} else if (!strcmp(arg, "rvic")) {
+		*type = IRQCHIP_RVIC;
 	} else {
 		pr_err("irqchip: unknown type \"%s\"\n", arg);
 		return -1;
@@ -182,6 +186,9 @@ static int gic__create_device(struct kvm *kvm, enum irqchip_type type)
 		gic_device.type = KVM_DEV_TYPE_ARM_VGIC_V3;
 		dist_attr.attr  = KVM_VGIC_V3_ADDR_TYPE_DIST;
 		break;
+	case IRQCHIP_RVIC:
+		gic_device.type = KVM_DEV_TYPE_ARM_RVIC;
+		break;
 	case IRQCHIP_AUTO:
 		return -ENODEV;
 	}
@@ -190,24 +197,30 @@ static int gic__create_device(struct kvm *kvm, enum irqchip_type type)
 	if (err)
 		return err;
 
+	gic_type = type;
 	gic_fd = gic_device.fd;
 
 	switch (type) {
 	case IRQCHIP_GICV2M:
 	case IRQCHIP_GICV2:
 		err = ioctl(gic_fd, KVM_SET_DEVICE_ATTR, &cpu_if_attr);
+		if(err)
+			break;
+		err = ioctl(gic_fd, KVM_SET_DEVICE_ATTR, &dist_attr);
 		break;
 	case IRQCHIP_GICV3_ITS:
 	case IRQCHIP_GICV3:
 		err = ioctl(gic_fd, KVM_SET_DEVICE_ATTR, &redist_attr);
+		if (err)
+			break;
+		err = ioctl(gic_fd, KVM_SET_DEVICE_ATTR, &dist_attr);
+		break;
+	case IRQCHIP_RVIC:
 		break;
 	case IRQCHIP_AUTO:
 		return -ENODEV;
 	}
-	if (err)
-		goto out_err;
 
-	err = ioctl(gic_fd, KVM_SET_DEVICE_ATTR, &dist_attr);
 	if (err)
 		goto out_err;
 
@@ -283,6 +296,8 @@ int gic__create(struct kvm *kvm, enum irqchip_type type)
 		gic_redists_base = ARM_GIC_DIST_BASE - gic_redists_size;
 		gic_msi_base = gic_redists_base - gic_msi_size;
 		break;
+	case IRQCHIP_RVIC:
+		break;
 	default:
 		return -ENODEV;
 	}
@@ -321,6 +336,14 @@ static int gic__init_gic(struct kvm *kvm)
 	if (gic_fd < 0)
 		return 0;
 
+	if (gic_type == IRQCHIP_RVIC) {
+		nr_irqs			= (nr_irqs << 16) | 32;
+		nr_irqs_attr.group	= KVM_DEV_ARM_RVIC_GRP_NR_IRQS;
+		nr_irqs_attr.attr	= 0;
+		vgic_init_attr.group	= KVM_DEV_ARM_RVIC_GRP_INIT;
+		vgic_init_attr.attr	= 0;
+	}
+
 	if (!ioctl(gic_fd, KVM_HAS_DEVICE_ATTR, &nr_irqs_attr)) {
 		ret = ioctl(gic_fd, KVM_SET_DEVICE_ATTR, &nr_irqs_attr);
 		if (ret)
@@ -344,9 +367,22 @@ static int gic__init_gic(struct kvm *kvm)
 }
 late_init(gic__init_gic)
 
+static void rvid__generate_fdt_nodes(void *fdt)
+{
+	_FDT(fdt_begin_node(fdt, "extintc"));
+	_FDT(fdt_property_string(fdt, "compatible", "arm,rvid"));
+	_FDT(fdt_property(fdt, "interrupt-controller", NULL, 0));
+	_FDT(fdt_property_cell(fdt, "#interrupt-cells", 1));
+	_FDT(fdt_property_cell(fdt, "phandle", PHANDLE_RVID));
+	_FDT(fdt_property_cell(fdt, "#address-cells", 2));
+	_FDT(fdt_property_cell(fdt, "#size-cells", 2));
+	_FDT(fdt_end_node(fdt));
+}
+
 void gic__generate_fdt_nodes(void *fdt, enum irqchip_type type)
 {
 	const char *compatible, *msi_compatible = NULL;
+	u32 irq_num_cells = GIC_FDT_IRQ_NUM_CELLS;
 	u64 msi_prop[2];
 	u64 reg_prop[] = {
 		cpu_to_fdt64(ARM_GIC_DIST_BASE), cpu_to_fdt64(ARM_GIC_DIST_SIZE),
@@ -370,18 +406,24 @@ void gic__generate_fdt_nodes(void *fdt, enum irqchip_type type)
 		reg_prop[2] = cpu_to_fdt64(gic_redists_base);
 		reg_prop[3] = cpu_to_fdt64(gic_redists_size);
 		break;
+	case IRQCHIP_RVIC:
+		compatible = "arm,rvic";
+		irq_num_cells = 2;
+		break;
 	default:
 		return;
 	}
 
 	_FDT(fdt_begin_node(fdt, "intc"));
 	_FDT(fdt_property_string(fdt, "compatible", compatible));
-	_FDT(fdt_property_cell(fdt, "#interrupt-cells", GIC_FDT_IRQ_NUM_CELLS));
+	_FDT(fdt_property_cell(fdt, "#interrupt-cells", irq_num_cells));
 	_FDT(fdt_property(fdt, "interrupt-controller", NULL, 0));
-	_FDT(fdt_property(fdt, "reg", reg_prop, sizeof(reg_prop)));
 	_FDT(fdt_property_cell(fdt, "phandle", PHANDLE_GIC));
 	_FDT(fdt_property_cell(fdt, "#address-cells", 2));
 	_FDT(fdt_property_cell(fdt, "#size-cells", 2));
+	if (type != IRQCHIP_RVIC) {
+		_FDT(fdt_property(fdt, "reg", reg_prop, sizeof(reg_prop)));
+	}
 
 	if (msi_compatible) {
 		_FDT(fdt_property(fdt, "ranges", NULL, 0));
@@ -397,22 +439,47 @@ void gic__generate_fdt_nodes(void *fdt, enum irqchip_type type)
 	}
 
 	_FDT(fdt_end_node(fdt));
+
+	if (type == IRQCHIP_RVIC)
+		rvid__generate_fdt_nodes(fdt);
 }
 
 #define KVM_IRQCHIP_IRQ(x) (KVM_ARM_IRQ_TYPE_SPI << KVM_ARM_IRQ_TYPE_SHIFT) |\
 			   ((x) & KVM_ARM_IRQ_NUM_MASK)
 
-void kvm__irq_line(struct kvm *kvm, int irq, int level)
+static void gic_irq_line(struct kvm *kvm, int irq, int level)
 {
 	struct kvm_irq_level irq_level = {
 		.irq	= KVM_IRQCHIP_IRQ(irq),
 		.level	= !!level,
 	};
 
-	if (irq < GIC_SPI_IRQ_BASE || irq > GIC_MAX_IRQ)
-		pr_warning("Ignoring invalid GIC IRQ %d", irq);
-	else if (ioctl(kvm->vm_fd, KVM_IRQ_LINE, &irq_level) < 0)
+	if (ioctl(kvm->vm_fd, KVM_IRQ_LINE, &irq_level) < 0)
 		pr_warning("Could not KVM_IRQ_LINE for irq %d", irq);
+}
+
+static void rvid_irq_line(struct kvm *kvm, int irq, int level)
+{
+	struct kvm_irq_level irq_level = {
+		.irq	= KVM_IRQCHIP_IRQ(irq - GIC_SPI_IRQ_BASE),
+		.level	= !!level,
+	};
+
+	if (ioctl(kvm->vm_fd, KVM_IRQ_LINE, &irq_level) < 0)
+		pr_warning("Could not KVM_IRQ_LINE for irq %d", irq);
+}
+
+void kvm__irq_line(struct kvm *kvm, int irq, int level)
+{
+	if (irq < GIC_SPI_IRQ_BASE || irq > GIC_MAX_IRQ) {
+		pr_warning("Ignoring invalid GIC IRQ %d", irq);
+		return;
+	}
+
+	if (gic_type == IRQCHIP_RVIC)
+		rvid_irq_line(kvm, irq, level);
+	else
+		gic_irq_line(kvm, irq, level);
 }
 
 void kvm__irq_trigger(struct kvm *kvm, int irq)

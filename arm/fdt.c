@@ -61,7 +61,7 @@ static void generate_cpu_nodes(void *fdt, struct kvm *kvm)
 	_FDT(fdt_end_node(fdt));
 }
 
-static void generate_irq_prop(void *fdt, u8 irq, enum irq_type irq_type)
+static void gic_generate_irq_prop(void *fdt, u8 irq, enum irq_type irq_type)
 {
 	u32 irq_prop[] = {
 		cpu_to_fdt32(GIC_FDT_IRQ_TYPE_SPI),
@@ -70,6 +70,29 @@ static void generate_irq_prop(void *fdt, u8 irq, enum irq_type irq_type)
 	};
 
 	_FDT(fdt_property(fdt, "interrupts", irq_prop, sizeof(irq_prop)));
+}
+
+static void rvid_generate_irq_prop(void *fdt, u8 irq, enum irq_type irq_type)
+{
+	/*
+	 * rvid interrupts are edge only. There is no relation with
+	 * SPIs at all, but we use the SPI base as a way to offset the
+	 * rvid input pin.
+	 */
+	u32 irq_prop[] = {
+		cpu_to_fdt32(irq - GIC_SPI_IRQ_BASE),
+	};
+
+	_FDT(fdt_property(fdt, "interrupts", irq_prop, sizeof(irq_prop)));
+	_FDT(fdt_property_cell(fdt, "interrupt-parent", PHANDLE_RVID));
+}
+
+static void generate_irq_prop(void *fdt, u8 irq, enum irq_type irq_type)
+{
+        if (gic_type == IRQCHIP_RVIC)
+		rvid_generate_irq_prop(fdt, irq, irq_type);
+	else
+		gic_generate_irq_prop(fdt, irq, irq_type);
 }
 
 struct psci_fns {

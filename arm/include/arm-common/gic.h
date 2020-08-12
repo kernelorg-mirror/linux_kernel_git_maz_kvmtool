@@ -29,7 +29,10 @@ enum irqchip_type {
 	IRQCHIP_GICV2M,
 	IRQCHIP_GICV3,
 	IRQCHIP_GICV3_ITS,
+	IRQCHIP_RVIC,
 };
+
+extern enum irqchip_type gic_type;
 
 struct kvm;
 
