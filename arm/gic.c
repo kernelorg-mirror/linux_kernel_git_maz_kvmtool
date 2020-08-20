@@ -20,6 +20,7 @@ static u64 gic_redists_size;
 static u64 gic_msi_base;
 static u64 gic_msi_size = 0;
 static bool vgic_is_init = false;
+static u32 v2m_irqbase;
 
 struct kvm_irqfd_line {
 	unsigned int		gsi;
@@ -144,9 +145,12 @@ static int gic__create_msi_frame(struct kvm *kvm, enum irqchip_type type,
 {
 	switch (type) {
 	case IRQCHIP_GICV2M:
-		return gic__create_gicv2m_frame(kvm, msi_frame_addr);
+		return gic__create_gicv2m_frame(kvm, msi_frame_addr,
+						&v2m_irqbase);
 	case IRQCHIP_GICV3_ITS:
 		return gic__create_its_frame(kvm, msi_frame_addr);
+	case IRQCHIP_RVIC:
+		return gic__create_gicv2m_frame(kvm, 0, &v2m_irqbase);
 	default:	/* No MSI frame needed */
 		return 0;
 	}
@@ -282,8 +286,9 @@ int gic__create(struct kvm *kvm, enum irqchip_type type)
 		kvm->cfg.arch.irqchip = try;
 		return 0;
 	case IRQCHIP_GICV2M:
+	case IRQCHIP_RVIC:
+		gic_msi_base = ARM_GIC_CPUI_BASE;
 		gic_msi_size = KVM_VGIC_V2M_SIZE;
-		gic_msi_base = ARM_GIC_CPUI_BASE - gic_msi_size;
 		break;
 	case IRQCHIP_GICV2:
 		break;
@@ -295,8 +300,6 @@ int gic__create(struct kvm *kvm, enum irqchip_type type)
 		gic_redists_size = kvm->cfg.nrcpus * ARM_GIC_REDIST_SIZE;
 		gic_redists_base = ARM_GIC_DIST_BASE - gic_redists_size;
 		gic_msi_base = gic_redists_base - gic_msi_size;
-		break;
-	case IRQCHIP_RVIC:
 		break;
 	default:
 		return -ENODEV;
@@ -369,6 +372,11 @@ late_init(gic__init_gic)
 
 static void rvid__generate_fdt_nodes(void *fdt)
 {
+	u32 msi_prop[2];
+
+	msi_prop[0] = cpu_to_fdt32(v2m_irqbase - GIC_SPI_IRQ_BASE);
+	msi_prop[1] = cpu_to_fdt32(64);
+
 	_FDT(fdt_begin_node(fdt, "extintc"));
 	_FDT(fdt_property_string(fdt, "compatible", "arm,rvid"));
 	_FDT(fdt_property(fdt, "interrupt-controller", NULL, 0));
@@ -376,6 +384,8 @@ static void rvid__generate_fdt_nodes(void *fdt)
 	_FDT(fdt_property_cell(fdt, "phandle", PHANDLE_RVID));
 	_FDT(fdt_property_cell(fdt, "#address-cells", 2));
 	_FDT(fdt_property_cell(fdt, "#size-cells", 2));
+	_FDT(fdt_property(fdt, "msi-controller", NULL, 0));
+	_FDT(fdt_property(fdt, "msi-range", msi_prop, sizeof(msi_prop)));
 	_FDT(fdt_end_node(fdt));
 }
 

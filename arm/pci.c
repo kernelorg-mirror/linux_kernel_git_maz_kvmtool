@@ -158,15 +158,17 @@ void pci__generate_fdt_nodes(void *fdt)
 	_FDT(fdt_property(fdt, "bus-range", bus_range, sizeof(bus_range)));
 	_FDT(fdt_property(fdt, "reg", &cfg_reg_prop, sizeof(cfg_reg_prop)));
 	_FDT(fdt_property(fdt, "ranges", ranges, sizeof(ranges)));
-	_FDT(fdt_property_cell(fdt, "msi-parent", PHANDLE_MSI));
 	_FDT(fdt_property_cell(fdt, "interrupt-parent", intc));
 
 	/* Generate the interrupt map ... */
 	dev_hdr = device__first_dev(DEVICE_BUS_PCI);
-	if (gic_type == IRQCHIP_RVIC)
+	if (gic_type == IRQCHIP_RVIC) {
+		_FDT(fdt_property_cell(fdt, "msi-parent", PHANDLE_RVID));
 		rvic_generate_interrupt_map(fdt, dev_hdr);
-	else
+	} else {
+		_FDT(fdt_property_cell(fdt, "msi-parent", PHANDLE_MSI));
 		gic_generate_interrupt_map(fdt, dev_hdr);
+	}
 
 	/* ... and the corresponding mask. */
 	if (nentries) {

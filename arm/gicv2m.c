@@ -49,6 +49,8 @@ static int gicv2m_update_routing(struct kvm *kvm,
 		return 0;
 
 	spi = entry->u.msi.data & GICV2M_SPI_MASK;
+	if (!v2m.base)
+		spi += GIC_SPI_IRQ_BASE;
 	if (spi < v2m.first_spi || spi >= v2m.first_spi + v2m.num_spis) {
 		pr_err("invalid SPI number %d", spi);
 		return -EINVAL;
@@ -89,6 +91,8 @@ static int gicv2m_signal_msi(struct kvm *kvm, struct kvm_msi *msi)
 {
 	int spi = msi->data & GICV2M_SPI_MASK;
 
+	if (!v2m.base)
+		spi += GIC_SPI_IRQ_BASE;
 	if (spi < v2m.first_spi || spi >= v2m.first_spi + v2m.num_spis) {
 		pr_err("invalid SPI number %d", spi);
 		return -EINVAL;
@@ -124,10 +128,15 @@ static void gicv2m_mmio_callback(struct kvm_cpu *vcpu, u64 addr, u8 *data,
 	}
 }
 
-int gic__create_gicv2m_frame(struct kvm *kvm, u64 base)
+int gic__create_gicv2m_frame(struct kvm *kvm, u64 base, u32 *irqbase)
 {
 	int i;
 	int irq = irq__alloc_line();
+
+	/* Start by obtaining an interrupt aligned on a 32 boundary */
+	do {
+		irq = irq__alloc_line();
+	} while(irq % 32);
 
 	v2m = (struct gicv2m_chip) {
 		.first_spi	= irq,	/* Includes GIC_SPI_IRQ_BASE */
@@ -146,7 +155,13 @@ int gic__create_gicv2m_frame(struct kvm *kvm, u64 base)
 		v2m.spis[i] = -1;
 	}
 
+	if (irqbase)
+		*irqbase = v2m.first_spi;
+
 	msi_routing_ops = &gicv2m_routing;
+
+	if (base)		/* RVID MSI hack */
+		return 0;
 
 	return kvm__register_mmio(kvm, base, KVM_VGIC_V2M_SIZE, false,
 				  gicv2m_mmio_callback, kvm);
