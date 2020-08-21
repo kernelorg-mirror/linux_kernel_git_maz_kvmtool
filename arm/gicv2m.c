@@ -131,7 +131,7 @@ static void gicv2m_mmio_callback(struct kvm_cpu *vcpu, u64 addr, u8 *data,
 int gic__create_gicv2m_frame(struct kvm *kvm, u64 base, u32 *irqbase)
 {
 	int i;
-	int irq = irq__alloc_line();
+	int irq;
 
 	/* Start by obtaining an interrupt aligned on a 32 boundary */
 	do {
@@ -160,7 +160,7 @@ int gic__create_gicv2m_frame(struct kvm *kvm, u64 base, u32 *irqbase)
 
 	msi_routing_ops = &gicv2m_routing;
 
-	if (base)		/* RVID MSI hack */
+	if (!base)		/* RVID MSI hack */
 		return 0;
 
 	return kvm__register_mmio(kvm, base, KVM_VGIC_V2M_SIZE, false,
