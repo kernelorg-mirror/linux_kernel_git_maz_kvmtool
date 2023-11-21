@@ -20,6 +20,8 @@ int vcpu_affinity_parser(const struct option *opt, const char *arg, int unset);
 			"Layout Randomization (KASLR)"),		\
 	OPT_BOOLEAN('\0', "no-pvtime", &(cfg)->no_pvtime, "Disable"	\
 			" stolen time"),				\
+	OPT_U64('\0', "counter-offset", &(cfg)->counter_offset,		\
+			"Specify the counter offset, defaulting to 0"),	\
 	OPT_BOOLEAN('\0', "nested", &(cfg)->nested_virt,		\
 			"Create guest with (nested) virt"),		\
 
