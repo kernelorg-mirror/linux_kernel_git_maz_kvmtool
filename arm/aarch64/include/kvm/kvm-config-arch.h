@@ -24,6 +24,8 @@ int sve_vl_parser(const struct option *opt, const char *arg, int unset);
 	OPT_CALLBACK('\0', "sve-max-vl", NULL, "vector length",		\
 		     "Specify the max SVE vector length (in bits) for "	\
 		     "all vCPUs", sve_vl_parser, kvm),			\
+	OPT_U64('\0', "counter-offset", &(cfg)->counter_offset,		\
+			"Specify the counter offset, defaulting to 0"),	\
 	OPT_BOOLEAN('\0', "nested", &(cfg)->nested_virt,		\
 			"Create guest with (nested) virt"),
 
