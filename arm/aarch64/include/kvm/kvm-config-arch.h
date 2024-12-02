@@ -27,7 +27,9 @@ int sve_vl_parser(const struct option *opt, const char *arg, int unset);
 	OPT_U64('\0', "counter-offset", &(cfg)->counter_offset,		\
 			"Specify the counter offset, defaulting to 0"),	\
 	OPT_BOOLEAN('\0', "nested", &(cfg)->nested_virt,		\
-			"Create guest with (nested) virt"),
+			"Create guest with (nested) virt"),		\
+	OPT_BOOLEAN('\0', "e2h0", &(cfg)->e2h0,				\
+			"Create guest without VHE support"),
 
 #include "arm-common/kvm-config-arch.h"
 

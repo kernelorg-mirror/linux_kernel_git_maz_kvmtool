@@ -29,6 +29,31 @@ static __u64 __core_reg_id(__u64 offset)
 
 #define ARM64_CORE_REG(x) __core_reg_id(KVM_REG_ARM_CORE_REG(x))
 
+static u64 get_one_reg_u64(struct kvm_cpu *vcpu, u64 id)
+{
+	u64 val;
+	struct kvm_one_reg reg = {
+		.id	= id,
+		.addr	= (u64)&val,
+	};
+
+	if (ioctl(vcpu->vcpu_fd, KVM_GET_ONE_REG, &reg) < 0)
+		die("KVM_GET_ONE_REG failed %llx vcpu%ld", id, vcpu->cpu_id);
+
+	return val;
+}
+
+static void set_one_reg_u64(struct kvm_cpu *vcpu, u64 id, u64 val)
+{
+	struct kvm_one_reg reg = {
+		.id	= id,
+		.addr	= (u64)&val,
+	};
+
+	if (ioctl(vcpu->vcpu_fd, KVM_SET_ONE_REG, &reg) < 0)
+		die("KVM_SET_ONE_REG failed %llx vcpu%ld", id, vcpu->cpu_id);
+}
+
 unsigned long kvm_cpu__get_vcpu_mpidr(struct kvm_cpu *vcpu)
 {
 	struct kvm_one_reg reg;
@@ -221,8 +246,18 @@ static int vcpu_configure_sve(struct kvm_cpu *vcpu)
 	return 0;
 }
 
+#define ID_AA64MMFR1_EL1	ARM64_SYS_REG(3, 0, 0, 7, 1)
+
 int kvm_cpu__configure_features(struct kvm_cpu *vcpu)
 {
+	if (vcpu->kvm->cfg.arch.nested_virt && vcpu->kvm->cfg.arch.e2h0) {
+		u64 val;
+
+		val = get_one_reg_u64(vcpu, ID_AA64MMFR1_EL1);
+		val &= ~(0xFULL << 8);
+		set_one_reg_u64(vcpu, ID_AA64MMFR1_EL1, val);
+	}
+
 	if (kvm__supports_extension(vcpu->kvm, KVM_CAP_ARM_SVE))
 		return vcpu_configure_sve(vcpu);
 
