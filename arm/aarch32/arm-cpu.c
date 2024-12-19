@@ -13,7 +13,7 @@ static void generate_fdt_nodes(void *fdt, struct kvm *kvm)
 	int timer_interrupts[4] = {13, 14, 11, 10};
 
 	gic__generate_fdt_nodes(fdt, kvm->cfg.arch.irqchip);
-	timer__generate_fdt_nodes(fdt, kvm, timer_interrupts);
+	timer__generate_fdt_nodes(fdt, kvm, timer_interrupts, ARRAY_SIZE(timer_interrupts));
 }
 
 static int arm_cpu__vcpu_init(struct kvm_cpu *vcpu)
