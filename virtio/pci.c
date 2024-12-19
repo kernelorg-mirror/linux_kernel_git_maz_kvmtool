@@ -34,8 +34,8 @@ int virtio_pci__add_msix_route(struct virtio_pci *vpci, u32 vec)
 	if (gsi == -ENXIO && vpci->signal_msi)
 		return gsi;
 
-	if (gsi < 0)
-		die("failed to configure MSIs");
+//	if (gsi < 0)
+//		die("failed to configure MSIs");
 
 	return gsi;
 }
