@@ -12,10 +12,14 @@
 
 static void generate_fdt_nodes(void *fdt, struct kvm *kvm)
 {
-	int timer_interrupts[4] = {13, 14, 11, 10};
+	int timer_interrupts[5] = {13, 14, 11, 10, 12};
+	int nr = ARRAY_SIZE(timer_interrupts);
+
+	if (!kvm->cfg.arch.nested_virt)
+		nr--;
 
 	gic__generate_fdt_nodes(fdt, kvm->cfg.arch.irqchip);
-	timer__generate_fdt_nodes(fdt, kvm, timer_interrupts);
+	timer__generate_fdt_nodes(fdt, kvm, timer_interrupts, nr);
 	pmu__generate_fdt_nodes(fdt, kvm);
 }
 
