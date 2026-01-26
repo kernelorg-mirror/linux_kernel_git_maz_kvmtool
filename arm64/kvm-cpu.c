@@ -12,7 +12,8 @@
 
 #define SCTLR_EL1_E0E_MASK	(1 << 24)
 #define SCTLR_EL1_EE_MASK	(1 << 25)
-#define HCR_EL2_TGE		(1 << 27)
+#define HCR_EL2_TGE		(1UL << 27)
+#define HCR_EL2_E2H		(1UL << 34)
 
 static int debug_fd;
 
@@ -442,11 +443,21 @@ int kvm_cpu__get_endianness(struct kvm_cpu *vcpu)
 
 	switch (psr & PSR_MODE_MASK) {
 	case PSR_MODE_EL0t:
-		if (hcr & HCR_EL2_TGE)
+		switch (hcr & (HCR_EL2_E2H | HCR_EL2_TGE)) {
+		case HCR_EL2_E2H | HCR_EL2_TGE: /* EL2&0 */
 			reg.id = ARM64_SYS_REG(SYS_SCTLR_EL2);
-		else
+			bit = SCTLR_EL1_E0E_MASK;
+			break;
+		case HCR_EL2_TGE: 		/* EL2 */
+			reg.id = ARM64_SYS_REG(SYS_SCTLR_EL2);
+			bit = SCTLR_EL1_EE_MASK;
+			break;
+		case HCR_EL2_E2H:		/* EL1&0 (VHE) */
+		default:			/* EL1&0 (!VHE) */
 			reg.id = ARM64_SYS_REG(SYS_SCTLR_EL1);
-		bit = SCTLR_EL1_E0E_MASK;
+			bit = SCTLR_EL1_E0E_MASK;
+			break;
+		}
 		break;
 	case PSR_MODE_EL1t:
 	case PSR_MODE_EL1h:
